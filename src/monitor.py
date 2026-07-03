@@ -21,19 +21,32 @@ class DocumentEventHandler(FileSystemEventHandler):
         self.processed_events = {}  # Track processed events to avoid duplicates
         self.debounce_seconds = 2  # Wait time before processing
     
-    def should_process_file(self, file_path: str) -> bool:
-        """Check if file should be processed."""
+    def is_excluded_path(self, file_path: str) -> bool:
+        """Check hidden/temp-file exclusions shared by all event types.
+
+        This is intentionally extension-agnostic so it can be applied to
+        delete events too, where the file may already be gone and its
+        extension is not a reliable signal.
+        """
         path = Path(file_path)
-        
-        # Skip hidden files and directories
+
+        # Skip hidden files and directories (e.g. .git/index.lock, .obsidian/*)
         if any(part.startswith('.') for part in path.parts):
-            return False
-        
+            return True
+
         # Skip temporary files
         if path.name.startswith('~') or path.name.startswith('._'):
+            return True
+
+        return False
+
+    def should_process_file(self, file_path: str) -> bool:
+        """Check if file should be processed."""
+        if self.is_excluded_path(file_path):
             return False
-        
+
         # Check extension
+        path = Path(file_path)
         return path.suffix.lower() in self.file_extensions
     
     def debounce_event(self, event_key: str) -> bool:
@@ -74,8 +87,11 @@ class DocumentEventHandler(FileSystemEventHandler):
     
     def on_deleted(self, event: FileSystemEvent):
         """Handle file deletion."""
-        if not event.is_directory:
-            # We don't check extension for deletion as file might be gone
+        # We don't check extension for deletion as file might be gone, but we
+        # still must apply the hidden/temp-file exclusion (e.g. .git/index.lock
+        # churn from every git operation) or every such event triggers a
+        # wasted full-table-scan lookup in the indexer.
+        if not event.is_directory and not self.is_excluded_path(event.src_path):
             event_key = f"delete:{event.src_path}"
             if self.debounce_event(event_key):
                 logger.info(f"File deleted: {event.src_path}")
