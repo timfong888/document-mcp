@@ -55,7 +55,8 @@ class DocumentIndexerService:
         
         self.llm = LocalLLM(
             model=self.config.llm_model,
-            base_url=self.config.ollama_base_url
+            base_url=self.config.ollama_base_url,
+            disable_llm=self.config.disable_llm
         )
         await self.llm.initialize()
         
@@ -319,8 +320,9 @@ def ensure_ollama_running():
 
 async def main():
     """Main entry point."""
-    # Ensure Ollama is running
-    ensure_ollama_running()
+    # Skip Ollama startup when DISABLE_LLM is set (e.g. in remote sandboxes)
+    if os.getenv("DISABLE_LLM", "false").lower() not in ("true", "1", "yes"):
+        ensure_ollama_running()
     
     # Create service
     service = DocumentIndexerService()
