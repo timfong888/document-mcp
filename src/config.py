@@ -48,6 +48,10 @@ class Config(BaseModel):
         default="http://localhost:11434",
         description="Ollama API base URL"
     )
+    disable_llm: bool = Field(
+        default=False,
+        description="Skip LLM summarization entirely; use extractive fallback. Set DISABLE_LLM=true in remote/no-GPU environments."
+    )
     batch_size: int = Field(
         default=10,
         description="Batch size for processing documents"
@@ -79,8 +83,9 @@ class Config(BaseModel):
         
         max_file_size_mb = int(os.getenv("MAX_FILE_SIZE_MB", "100"))
         ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+        disable_llm = os.getenv("DISABLE_LLM", "false").lower() in ("true", "1", "yes")
         batch_size = int(os.getenv("BATCH_SIZE", "10"))
-        
+
         return cls(
             watch_folders=watch_folders,
             lancedb_path=Path(lancedb_path).expanduser().absolute(),
@@ -91,6 +96,7 @@ class Config(BaseModel):
             file_extensions=file_extensions,
             max_file_size_mb=max_file_size_mb,
             ollama_base_url=ollama_base_url,
+            disable_llm=disable_llm,
             batch_size=batch_size
         )
     

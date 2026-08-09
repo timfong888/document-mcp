@@ -5,25 +5,38 @@ import logging
 from typing import Optional, Dict, Any, List
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-import ollama
-from ollama import AsyncClient
+
+try:
+    import ollama
+    from ollama import AsyncClient
+    _OLLAMA_AVAILABLE = True
+except ImportError:
+    _OLLAMA_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
 
 class LocalLLM:
     """Interface to local LLM via Ollama."""
-    
-    def __init__(self, model: str, base_url: str):
+
+    def __init__(self, model: str, base_url: str, disable_llm: bool = False):
         self.model = model
         self.base_url = base_url
+        self.disable_llm = disable_llm
         self.client = None
         self.async_client = None
         self.executor = ThreadPoolExecutor(max_workers=2)
         self._available = None
-    
+
     async def initialize(self):
         """Initialize async client."""
+        if self.disable_llm or not _OLLAMA_AVAILABLE:
+            self._available = False
+            if self.disable_llm:
+                logger.info("LLM disabled via DISABLE_LLM, using extractive fallback")
+            else:
+                logger.info("ollama package not installed, using extractive fallback")
+            return
         self.async_client = AsyncClient(host=self.base_url)
         self._available = await self.check_availability()
         if self._available:
@@ -38,6 +51,8 @@ class LocalLLM:
     
     async def check_availability(self) -> bool:
         """Check if Ollama and the model are available."""
+        if not _OLLAMA_AVAILABLE:
+            return False
         try:
             # Check if Ollama is running
             response = await self.async_client.list()
